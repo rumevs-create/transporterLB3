@@ -159,6 +159,8 @@
         .admin-form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; background:#f8fafc; border:1px solid #e2e8f0; padding:16px; border-radius:14px; }
         .admin-form label { display:block; font-size:.72rem; font-weight:700; color:var(--text-sub); margin-bottom:6px; text-transform:uppercase; }
         .admin-form input { width:100%; padding:11px 12px; border:1px solid #cbd5e1; border-radius:9px; font:inherit; font-size:.9rem; background:#fff; }
+        .admin-form input[type="text"] { text-align:left; font-size:.9rem; font-weight:400; letter-spacing:normal; text-transform:none; }
+        .admin-form input[type="date"] { text-align:left; font-size:.9rem; font-weight:400; }
         .admin-actions { display:flex; gap:8px; grid-column:1/-1; }
         .admin-actions button, .table-action { width:auto; padding:10px 14px; font-size:.85rem; border-radius:9px; }
         .btn-save { background:var(--primary); color:#fff; }
@@ -178,7 +180,9 @@
         @media(max-width:700px) {
             body { align-items:flex-start; padding:10px; }
             .admin-form { grid-template-columns:1fr; }
-            .admin-actions { flex-wrap:wrap; }
+            .admin-form input[type="text"] { text-align:left; font-size:.9rem; font-weight:400; letter-spacing:normal; text-transform:none; }
+        .admin-form input[type="date"] { text-align:left; font-size:.9rem; font-weight:400; }
+        .admin-actions { flex-wrap:wrap; }
             .admin-heading { align-items:flex-start; flex-direction:column; }
             .app-card.admin-mode { max-width:100%; }
         }
@@ -252,10 +256,16 @@
                 </div>
                 <button class="btn-secondary" type="button" onclick="loadTransporterData()">↻ Refresh Data</button>
             </div>
+
             <form id="transporterForm" class="admin-form" onsubmit="saveTransporter(event)">
-                <div><label for="adminNopol">Nomor Polisi</label><input id="adminNopol" type="text" placeholder="B 1234 XX" required autocomplete="off"></div>
-                <div><label for="adminPT">Nama Perusahaan Transporter</label><input id="adminPT" type="text" placeholder="Nama perusahaan" required></div>
-                <div><label for="adminTanggal">Tanggal Berlaku Izin</label><input id="adminTanggal" type="date" required></div>
+                <div><label for="adminNopol">Nomor Polisi *</label><input id="adminNopol" type="text" placeholder="B 1234 XX" required autocomplete="off"></div>
+                <div><label for="adminPT">Perusahaan Transporter *</label><input id="adminPT" type="text" placeholder="Nama perusahaan" required></div>
+                <div><label for="adminNoRekom">Nomor Rekomendasi</label><input id="adminNoRekom" type="text" placeholder="Nomor rekomendasi"></div>
+                <div><label for="adminMasaRekom">Masa Rekomendasi</label><input id="adminMasaRekom" type="date"></div>
+                <div><label for="adminNoKartu">Nomor Kartu</label><input id="adminNoKartu" type="text" placeholder="Nomor kartu"></div>
+                <div><label for="adminMasaKartu">Masa Kartu</label><input id="adminMasaKartu" type="date"></div>
+                <div><label for="adminTglDikeluarkan">Tanggal Dikeluarkan</label><input id="adminTglDikeluarkan" type="date"></div>
+                <div><label for="adminExpired">Expired / Akhir Izin *</label><input id="adminExpired" type="date" required></div>
                 <div class="admin-actions">
                     <button class="btn-save" id="saveTransporterBtn" type="submit">＋ Simpan Data</button>
                     <button class="btn-cancel" type="button" onclick="clearTransporterForm()">Batal</button>
@@ -266,8 +276,8 @@
             <p id="adminCount" class="admin-count"></p>
             <div class="table-wrap">
                 <table class="transporter-table">
-                    <thead><tr><th>No.</th><th>Nomor Polisi</th><th>Perusahaan</th><th>Masa Berlaku Izin</th><th>Aksi</th></tr></thead>
-                    <tbody id="transporterTableBody"><tr><td colspan="5">Memuat data...</td></tr></tbody>
+                    <thead><tr><th>No.</th><th>Nomor Polisi</th><th>Perusahaan</th><th>No. Rekomendasi</th><th>No. Kartu</th><th>Expired</th><th>Aksi</th></tr></thead>
+                    <tbody id="transporterTableBody"><tr><td colspan="7">Memuat data...</td></tr></tbody>
                 </table>
             </div>
         </section>
@@ -329,12 +339,14 @@
         el.className = 'admin-status' + (type ? ' ' + type : '');
     }
 
+
     function normalizeNopol(value) {
         return (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     }
 
     function formatDateForInput(value) {
-        if (!value) return '';
+        if (!value || value === '-') return '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
         const d = parseDateID(value);
         if (isNaN(d.getTime())) return '';
         return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
@@ -348,17 +360,21 @@
             String(item.nopol || '').toLowerCase().includes(keyword) ||
             String(item.pt || '').toLowerCase().includes(keyword)
         );
-        document.getElementById('adminCount').textContent = 'Total data: ' + filtered.length + ' dari ' + dataTruk.length + ' kendaraan';
+        document.getElementById('adminCount').textContent =
+            'Total data: ' + filtered.length + ' dari ' + dataTruk.length + ' kendaraan';
         if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="5">Data tidak ditemukan.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7">Data tidak ditemukan.</td></tr>';
             return;
         }
+        const safe = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
         tbody.innerHTML = filtered.map(item => {
-            const safe = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-            const encoded = encodeURIComponent(JSON.stringify({nopol:item.nopol, pt:item.pt, tanggal:item.tanggal}));
-            return `<tr><td></td><td><strong>${safe(item.nopol)}</strong></td><td>${safe(item.pt)}</td><td>${safe(item.tanggal)}</td>
+            const encoded = encodeURIComponent(JSON.stringify(item));
+            return `<tr>
+                <td></td><td><strong>${safe(item.nopol)}</strong></td><td>${safe(item.pt)}</td>
+                <td>${safe(item.no_rekomendasi)}</td><td>${safe(item.no_kartu)}</td><td>${safe(item.expired)}</td>
                 <td><button type="button" class="table-action edit" onclick="editTransporter('${encoded}')">Edit</button>
-                <button type="button" class="table-action delete" onclick="deleteTransporter('${encoded}')">Hapus</button></td></tr>`;
+                <button type="button" class="table-action delete" onclick="deleteTransporter('${encoded}')">Hapus</button></td>
+            </tr>`;
         }).join('');
         [...tbody.querySelectorAll('tr')].forEach((row, index) => row.cells[0].textContent = index + 1);
     }
@@ -368,10 +384,15 @@
         editingNopol = item.nopol;
         document.getElementById('adminNopol').value = item.nopol || '';
         document.getElementById('adminPT').value = item.pt || '';
-        document.getElementById('adminTanggal').value = formatDateForInput(item.tanggal);
+        document.getElementById('adminNoRekom').value = item.no_rekomendasi || '';
+        document.getElementById('adminMasaRekom').value = formatDateForInput(item.masa_rekomendasi);
+        document.getElementById('adminNoKartu').value = item.no_kartu || '';
+        document.getElementById('adminMasaKartu').value = formatDateForInput(item.masa_kartu);
+        document.getElementById('adminTglDikeluarkan').value = formatDateForInput(item.tgl_dikeluarkan);
+        document.getElementById('adminExpired').value = formatDateForInput(item.expired);
         document.getElementById('saveTransporterBtn').textContent = 'Simpan Perubahan';
-        document.getElementById('adminNopol').focus();
         setAdminStatus('Mode edit: ' + item.nopol, '');
+        document.getElementById('transporterForm').scrollIntoView({behavior:'smooth', block:'start'});
     }
 
     function clearTransporterForm() {
@@ -382,14 +403,15 @@
     }
 
     async function sendAdminAction(payload) {
-        // Endpoint Apps Script wajib memiliki doPost(e) untuk aksi create/update/delete.
         const response = await fetch(SCRIPT_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload)
         });
         const result = await response.json();
-        if (!response.ok || result.success === false) throw new Error(result.message || 'Permintaan gagal diproses.');
+        if (!response.ok || result.success === false) {
+            throw new Error(result.message || 'Permintaan gagal diproses.');
+        }
         return result;
     }
 
@@ -398,15 +420,24 @@
         const item = {
             nopol: normalizeNopol(document.getElementById('adminNopol').value),
             pt: document.getElementById('adminPT').value.trim(),
-            tanggal: document.getElementById('adminTanggal').value
+            no_rekomendasi: document.getElementById('adminNoRekom').value.trim(),
+            masa_rekomendasi: document.getElementById('adminMasaRekom').value,
+            no_kartu: document.getElementById('adminNoKartu').value.trim(),
+            masa_kartu: document.getElementById('adminMasaKartu').value,
+            tgl_dikeluarkan: document.getElementById('adminTglDikeluarkan').value,
+            expired: document.getElementById('adminExpired').value
         };
-        if (!item.nopol || !item.pt || !item.tanggal) {
-            setAdminStatus('Lengkapi semua kolom terlebih dahulu.', 'error'); return;
+        if (!item.nopol || !item.pt || !item.expired) {
+            setAdminStatus('Perusahaan, nomor polisi, dan tanggal expired wajib diisi.', 'error');
+            return;
         }
-        const duplicate = dataTruk.some(row => normalizeNopol(row.nopol) === item.nopol &&
-            normalizeNopol(row.nopol) !== normalizeNopol(editingNopol));
+        const duplicate = dataTruk.some(row =>
+            normalizeNopol(row.nopol) === item.nopol &&
+            normalizeNopol(row.nopol) !== normalizeNopol(editingNopol)
+        );
         if (duplicate) {
-            setAdminStatus('Nomor polisi sudah terdaftar. Periksa kembali data.', 'error'); return;
+            setAdminStatus('Nomor polisi sudah terdaftar. Periksa kembali data.', 'error');
+            return;
         }
         const payload = editingNopol
             ? { action:'update', originalNopol:editingNopol, data:item }
@@ -416,14 +447,14 @@
         button.textContent = 'Menyimpan...';
         try {
             await sendAdminAction(payload);
-            setAdminStatus('Data transporter berhasil disimpan.', 'success');
             clearTransporterForm();
             await loadTransporterData();
+            setAdminStatus('Data transporter berhasil disimpan.', 'success');
         } catch (error) {
-            setAdminStatus('Gagal menyimpan. Apps Script perlu dilengkapi doPost(e) untuk create/update. Detail: ' + error.message, 'error');
+            setAdminStatus('Gagal menyimpan data: ' + error.message, 'error');
         } finally {
             button.disabled = false;
-            if (!editingNopol) button.textContent = '＋ Simpan Data';
+            button.textContent = editingNopol ? 'Simpan Perubahan' : '＋ Simpan Data';
         }
     }
 
@@ -432,13 +463,12 @@
         if (!confirm('Hapus kendaraan ' + item.nopol + ' milik ' + item.pt + '?')) return;
         try {
             await sendAdminAction({ action:'delete', nopol:item.nopol });
-            setAdminStatus('Data ' + item.nopol + ' berhasil dihapus.', 'success');
             await loadTransporterData();
+            setAdminStatus('Data ' + item.nopol + ' berhasil dihapus.', 'success');
         } catch (error) {
-            setAdminStatus('Gagal menghapus. Apps Script perlu dilengkapi doPost(e) untuk delete. Detail: ' + error.message, 'error');
+            setAdminStatus('Gagal menghapus data: ' + error.message, 'error');
         }
     }
-
 
     // Fungsi Penerjemah Tanggal Indo
     function parseDateID(dateStr) {
@@ -478,7 +508,7 @@
         
         if (ditemukan) {
             // -- CEK TANGGAL & EXPIRED --
-            let izinDate = parseDateID(ditemukan.tanggal);
+            let izinDate = parseDateID(ditemukan.expired);
             let todayMidnight = new Date();
             todayMidnight.setHours(0,0,0,0); 
 
