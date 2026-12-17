@@ -147,11 +147,47 @@
         .footer-info {
             text-align: center; margin-top: 25px; font-size: 0.75rem; color: #94a3b8;
         }
+
+        .app-card.admin-mode { max-width: 1100px; }
+        .admin-toolbar { margin-top: 18px; }
+        .btn-admin { background: #0f172a; color: #fff; }
+        .admin-panel { display:none; margin-top:22px; border-top:1px solid #e2e8f0; padding-top:22px; }
+        .admin-panel.active { display:block; }
+        .admin-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+        .admin-heading h2 { font-size:1.1rem; font-weight:800; }
+        .admin-note { color:var(--text-sub); font-size:.8rem; line-height:1.5; margin:10px 0 16px; }
+        .admin-form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; background:#f8fafc; border:1px solid #e2e8f0; padding:16px; border-radius:14px; }
+        .admin-form label { display:block; font-size:.72rem; font-weight:700; color:var(--text-sub); margin-bottom:6px; text-transform:uppercase; }
+        .admin-form input { width:100%; padding:11px 12px; border:1px solid #cbd5e1; border-radius:9px; font:inherit; font-size:.9rem; background:#fff; }
+        .admin-actions { display:flex; gap:8px; grid-column:1/-1; }
+        .admin-actions button, .table-action { width:auto; padding:10px 14px; font-size:.85rem; border-radius:9px; }
+        .btn-save { background:var(--primary); color:#fff; }
+        .btn-cancel { background:#e2e8f0; color:#334155; }
+        .admin-search { width:100%; padding:11px 12px; border:1px solid #cbd5e1; border-radius:9px; margin:16px 0 10px; font:inherit; font-size:.9rem; }
+        .table-wrap { overflow-x:auto; border:1px solid #e2e8f0; border-radius:12px; }
+        .transporter-table { width:100%; border-collapse:collapse; min-width:650px; font-size:.82rem; }
+        .transporter-table th, .transporter-table td { padding:11px 12px; text-align:left; border-bottom:1px solid #e2e8f0; }
+        .transporter-table th { background:#f1f5f9; color:#475569; font-size:.7rem; text-transform:uppercase; }
+        .transporter-table tr:last-child td { border-bottom:none; }
+        .table-action.edit { background:#dbeafe; color:#1d4ed8; }
+        .table-action.delete { background:#fee2e2; color:#b91c1c; }
+        .admin-status { min-height:20px; font-size:.82rem; margin:8px 0; color:#475569; }
+        .admin-status.error { color:#b91c1c; }
+        .admin-status.success { color:#047857; }
+        .admin-count { color:var(--text-sub); font-size:.8rem; margin:8px 0; }
+        @media(max-width:700px) {
+            body { align-items:flex-start; padding:10px; }
+            .admin-form { grid-template-columns:1fr; }
+            .admin-actions { flex-wrap:wrap; }
+            .admin-heading { align-items:flex-start; flex-direction:column; }
+            .app-card.admin-mode { max-width:100%; }
+        }
+
     </style>
 </head>
 <body>
 
-<div class="app-card">
+<div class="app-card" id="appCard">
     
     <div id="initialLoader" class="loading-overlay">
         <div class="spinner"></div>
@@ -204,6 +240,38 @@
             </div>
         </div>
 
+
+        <div class="admin-toolbar">
+            <button class="btn-admin" type="button" onclick="toggleAdminPanel()">⚙️ KELOLA DATABASE TRANSPORTER (HSE)</button>
+        </div>
+        <section id="adminPanel" class="admin-panel">
+            <div class="admin-heading">
+                <div>
+                    <h2>HSE – Transporter Database</h2>
+                    <p class="admin-note">Kelola perusahaan transporter, nomor polisi, dan masa berlaku izin.</p>
+                </div>
+                <button class="btn-secondary" type="button" onclick="loadTransporterData()">↻ Refresh Data</button>
+            </div>
+            <form id="transporterForm" class="admin-form" onsubmit="saveTransporter(event)">
+                <div><label for="adminNopol">Nomor Polisi</label><input id="adminNopol" type="text" placeholder="B 1234 XX" required autocomplete="off"></div>
+                <div><label for="adminPT">Nama Perusahaan Transporter</label><input id="adminPT" type="text" placeholder="Nama perusahaan" required></div>
+                <div><label for="adminTanggal">Tanggal Berlaku Izin</label><input id="adminTanggal" type="date" required></div>
+                <div class="admin-actions">
+                    <button class="btn-save" id="saveTransporterBtn" type="submit">＋ Simpan Data</button>
+                    <button class="btn-cancel" type="button" onclick="clearTransporterForm()">Batal</button>
+                </div>
+            </form>
+            <p id="adminStatus" class="admin-status" role="status"></p>
+            <input id="adminSearch" class="admin-search" type="search" placeholder="Cari nomor polisi atau nama perusahaan..." oninput="renderTransporterTable()">
+            <p id="adminCount" class="admin-count"></p>
+            <div class="table-wrap">
+                <table class="transporter-table">
+                    <thead><tr><th>No.</th><th>Nomor Polisi</th><th>Perusahaan</th><th>Masa Berlaku Izin</th><th>Aksi</th></tr></thead>
+                    <tbody id="transporterTableBody"><tr><td colspan="5">Memuat data...</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+
         <div class="footer-info">
             &copy; 2026 HSE Department - PTIPPI<br>
             <span id="currentDateDisplay"></span>
@@ -217,28 +285,160 @@
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwCs5KZKr14GqeExC9E_mIERxvgSFXJyLoDsAje1H9qzYAz6FlOyw30a6OzJr7It3k7oA/exec'; 
     // ==========================================
 
+
     let dataTruk = [];
+    let editingNopol = null;
     const loader = document.getElementById('initialLoader');
     const inputField = document.getElementById('inputNopol');
-    
-    // Tampilkan tanggal hari ini
+    const appCard = document.getElementById('appCard');
+
     const today = new Date();
     const optionsDate = { day: 'numeric', month: 'long', year: 'numeric' };
     document.getElementById('currentDateDisplay').innerText = "Hari ini: " + today.toLocaleDateString('id-ID', optionsDate);
+    window.onload = loadTransporterData;
 
-    window.onload = function() {
-        fetch(SCRIPT_URL)
-            .then(response => response.json())
-            .then(data => {
-                dataTruk = data;
-                loader.style.display = 'none';
-                inputField.focus();
-                console.log("Database Ready: " + dataTruk.length + " entries");
-            })
-            .catch(error => {
-                document.getElementById('loadingText').innerHTML = '<span style="color:red">Gagal Koneksi Server</span>';
-            });
-    };
+    async function loadTransporterData() {
+        setAdminStatus('Mengambil data transporter...', '');
+        try {
+            const response = await fetch(SCRIPT_URL);
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            if (!Array.isArray(data)) throw new Error('Format database tidak sesuai');
+            dataTruk = data;
+            loader.style.display = 'none';
+            inputField.focus();
+            renderTransporterTable();
+            setAdminStatus('Database berhasil dimuat.', 'success');
+        } catch (error) {
+            document.getElementById('loadingText').innerHTML = '<span style="color:red">Gagal Koneksi Server</span>';
+            setAdminStatus('Gagal memuat database: ' + error.message, 'error');
+        }
+    }
+
+    function toggleAdminPanel() {
+        const panel = document.getElementById('adminPanel');
+        panel.classList.toggle('active');
+        appCard.classList.toggle('admin-mode', panel.classList.contains('active'));
+        if (panel.classList.contains('active')) renderTransporterTable();
+    }
+
+    function setAdminStatus(message, type) {
+        const el = document.getElementById('adminStatus');
+        if (!el) return;
+        el.textContent = message;
+        el.className = 'admin-status' + (type ? ' ' + type : '');
+    }
+
+    function normalizeNopol(value) {
+        return (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function formatDateForInput(value) {
+        if (!value) return '';
+        const d = parseDateID(value);
+        if (isNaN(d.getTime())) return '';
+        return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+    }
+
+    function renderTransporterTable() {
+        const tbody = document.getElementById('transporterTableBody');
+        if (!tbody) return;
+        const keyword = (document.getElementById('adminSearch').value || '').toLowerCase().trim();
+        const filtered = dataTruk.filter(item =>
+            String(item.nopol || '').toLowerCase().includes(keyword) ||
+            String(item.pt || '').toLowerCase().includes(keyword)
+        );
+        document.getElementById('adminCount').textContent = 'Total data: ' + filtered.length + ' dari ' + dataTruk.length + ' kendaraan';
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="5">Data tidak ditemukan.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = filtered.map(item => {
+            const safe = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+            const encoded = encodeURIComponent(JSON.stringify({nopol:item.nopol, pt:item.pt, tanggal:item.tanggal}));
+            return `<tr><td></td><td><strong>${safe(item.nopol)}</strong></td><td>${safe(item.pt)}</td><td>${safe(item.tanggal)}</td>
+                <td><button type="button" class="table-action edit" onclick="editTransporter('${encoded}')">Edit</button>
+                <button type="button" class="table-action delete" onclick="deleteTransporter('${encoded}')">Hapus</button></td></tr>`;
+        }).join('');
+        [...tbody.querySelectorAll('tr')].forEach((row, index) => row.cells[0].textContent = index + 1);
+    }
+
+    function editTransporter(encoded) {
+        const item = JSON.parse(decodeURIComponent(encoded));
+        editingNopol = item.nopol;
+        document.getElementById('adminNopol').value = item.nopol || '';
+        document.getElementById('adminPT').value = item.pt || '';
+        document.getElementById('adminTanggal').value = formatDateForInput(item.tanggal);
+        document.getElementById('saveTransporterBtn').textContent = 'Simpan Perubahan';
+        document.getElementById('adminNopol').focus();
+        setAdminStatus('Mode edit: ' + item.nopol, '');
+    }
+
+    function clearTransporterForm() {
+        editingNopol = null;
+        document.getElementById('transporterForm').reset();
+        document.getElementById('saveTransporterBtn').textContent = '＋ Simpan Data';
+        setAdminStatus('Form dikosongkan.', '');
+    }
+
+    async function sendAdminAction(payload) {
+        // Endpoint Apps Script wajib memiliki doPost(e) untuk aksi create/update/delete.
+        const response = await fetch(SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || result.success === false) throw new Error(result.message || 'Permintaan gagal diproses.');
+        return result;
+    }
+
+    async function saveTransporter(event) {
+        event.preventDefault();
+        const item = {
+            nopol: normalizeNopol(document.getElementById('adminNopol').value),
+            pt: document.getElementById('adminPT').value.trim(),
+            tanggal: document.getElementById('adminTanggal').value
+        };
+        if (!item.nopol || !item.pt || !item.tanggal) {
+            setAdminStatus('Lengkapi semua kolom terlebih dahulu.', 'error'); return;
+        }
+        const duplicate = dataTruk.some(row => normalizeNopol(row.nopol) === item.nopol &&
+            normalizeNopol(row.nopol) !== normalizeNopol(editingNopol));
+        if (duplicate) {
+            setAdminStatus('Nomor polisi sudah terdaftar. Periksa kembali data.', 'error'); return;
+        }
+        const payload = editingNopol
+            ? { action:'update', originalNopol:editingNopol, data:item }
+            : { action:'create', data:item };
+        const button = document.getElementById('saveTransporterBtn');
+        button.disabled = true;
+        button.textContent = 'Menyimpan...';
+        try {
+            await sendAdminAction(payload);
+            setAdminStatus('Data transporter berhasil disimpan.', 'success');
+            clearTransporterForm();
+            await loadTransporterData();
+        } catch (error) {
+            setAdminStatus('Gagal menyimpan. Apps Script perlu dilengkapi doPost(e) untuk create/update. Detail: ' + error.message, 'error');
+        } finally {
+            button.disabled = false;
+            if (!editingNopol) button.textContent = '＋ Simpan Data';
+        }
+    }
+
+    async function deleteTransporter(encoded) {
+        const item = JSON.parse(decodeURIComponent(encoded));
+        if (!confirm('Hapus kendaraan ' + item.nopol + ' milik ' + item.pt + '?')) return;
+        try {
+            await sendAdminAction({ action:'delete', nopol:item.nopol });
+            setAdminStatus('Data ' + item.nopol + ' berhasil dihapus.', 'success');
+            await loadTransporterData();
+        } catch (error) {
+            setAdminStatus('Gagal menghapus. Apps Script perlu dilengkapi doPost(e) untuk delete. Detail: ' + error.message, 'error');
+        }
+    }
+
 
     // Fungsi Penerjemah Tanggal Indo
     function parseDateID(dateStr) {
